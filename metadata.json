@@ -1,0 +1,6 @@
+{
+  "name": "DINKA ISLAM AI",
+  "description": "Islamic Knowledge in the Dinka Language. An educational AI platform for Dinka-speaking communities covering the Quran, authentic Hadith, Tawheed, Five Pillars, Six Pillars of Iman, Seerah, Arabic, and daily Islamic life.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

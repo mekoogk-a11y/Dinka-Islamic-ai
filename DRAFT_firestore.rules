@@ -1,0 +1,370 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'mekoogk@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'super_admin'
+      );
+    }
+
+    function isReviewer() {
+      return isAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role in ['islamic_reviewer', 'dinka_reviewer', 'super_admin']
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidSlug(val, minLen, maxLen) {
+      return isValidString(val, minLen, maxLen) && val.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function isValidBoundedStringArray(val, maxSize) {
+      return val is list && val.size() <= maxSize && (val.size() == 0 || (val[0] is string && val[0].size() <= 128));
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'preferredDialect', 'interfaceLanguage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'preferredDialect', 'interfaceLanguage', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 1, 120)
+        && isValidString(data.email, 3, 254)
+        && data.role in ['user', 'dinka_reviewer', 'islamic_reviewer', 'super_admin']
+        && isValidString(data.preferredDialect, 1, 64)
+        && data.interfaceLanguage in ['dinka', 'en', 'ar']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'dialectId', 'provider', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'dialectId', 'provider', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidString(data.title, 1, 160)
+        && isValidString(data.dialectId, 1, 64)
+        && data.provider in ['gemini', 'openai']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['ownerId', 'role', 'content', 'provider', 'dialectId', 'citationCount', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'content', 'provider', 'dialectId', 'citationCount', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.role in ['user', 'assistant']
+        && isValidString(data.content, 1, 12000)
+        && data.provider in ['gemini', 'openai', 'rag']
+        && isValidString(data.dialectId, 1, 64)
+        && data.citationCount is number && data.citationCount >= 0 && data.citationCount <= 50
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll(['ownerId', 'itemType', 'itemId', 'title', 'reference', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'itemType', 'itemId', 'title', 'reference', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.itemType in ['quran', 'hadith', 'seerah', 'lesson', 'arabic']
+        && isValidId(data.itemId)
+        && isValidString(data.title, 1, 200)
+        && isValidString(data.reference, 1, 200)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProgress(data) {
+      return data.keys().hasAll(['ownerId', 'completedLessonIds', 'completedStageIds', 'completedArabicIds', 'quizBestScore', 'quizAttemptsCount', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'completedLessonIds', 'completedStageIds', 'completedArabicIds', 'quizBestScore', 'quizAttemptsCount', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidBoundedStringArray(data.completedLessonIds, 100)
+        && isValidBoundedStringArray(data.completedStageIds, 20)
+        && isValidBoundedStringArray(data.completedArabicIds, 60)
+        && data.quizBestScore is number && data.quizBestScore >= 0 && data.quizBestScore <= 100
+        && data.quizAttemptsCount is number && data.quizAttemptsCount >= 0 && data.quizAttemptsCount <= 10000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuizAttempt(data) {
+      return data.keys().hasAll(['ownerId', 'level', 'score', 'total', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'level', 'score', 'total', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.level in ['beginner', 'intermediate', 'advanced', 'daily']
+        && data.score is number && data.score >= 0 && data.score <= 100
+        && data.total is number && data.total >= 1 && data.total <= 100
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDialect(data) {
+      return data.keys().hasAll(['code', 'name', 'region', 'status', 'notes', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'name', 'region', 'status', 'notes', 'updatedAt'])
+        && isValidSlug(data.code, 2, 40)
+        && isValidString(data.name, 2, 100)
+        && isValidString(data.region, 2, 160)
+        && data.status in ['active', 'reviewing', 'planned']
+        && isValidString(data.notes, 0, 500)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTranslation(data) {
+      return data.keys().hasAll(['ownerId', 'sourceType', 'sourceId', 'dialectCode', 'arabicRef', 'englishText', 'dinkaText', 'status', 'reviewerNote', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'sourceType', 'sourceId', 'dialectCode', 'arabicRef', 'englishText', 'dinkaText', 'status', 'reviewerNote', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.sourceType in ['pillar', 'iman', 'tawheed', 'quran', 'hadith', 'seerah', 'arabic', 'daily', 'quiz']
+        && isValidId(data.sourceId)
+        && isValidSlug(data.dialectCode, 2, 40)
+        && isValidString(data.arabicRef, 0, 500)
+        && isValidString(data.englishText, 1, 1500)
+        && isValidString(data.dinkaText, 1, 1500)
+        && data.status in ['pending', 'approved', 'rejected']
+        && isValidString(data.reviewerNote, 0, 500)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLesson(data) {
+      return data.keys().hasAll(['title', 'category', 'arabicTitle', 'summary', 'reference', 'reviewStatus', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'category', 'arabicTitle', 'summary', 'reference', 'reviewStatus', 'updatedAt'])
+        && isValidString(data.title, 2, 200)
+        && data.category in ['tawheed', 'pillars', 'iman', 'quran', 'hadith', 'seerah', 'arabic', 'daily']
+        && isValidString(data.arabicTitle, 0, 200)
+        && isValidString(data.summary, 5, 1500)
+        && isValidString(data.reference, 2, 300)
+        && data.reviewStatus in ['draft', 'awaiting_dinka_review', 'verified']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['ownerId', 'topic', 'message', 'dialectCode', 'status', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'topic', 'message', 'dialectCode', 'status', 'createdAt'])
+        && isValidId(data.ownerId)
+        && isValidString(data.topic, 2, 120)
+        && isValidString(data.message, 5, 1500)
+        && isValidSlug(data.dialectCode, 2, 40)
+        && data.status in ['open', 'reviewed']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['role', 'createdAt'])
+        && data.keys().hasOnly(['role', 'createdAt'])
+        && data.role in ['super_admin', 'islamic_reviewer', 'dinka_reviewer']
+        && data.createdAt is timestamp;
+    }
+
+    // Users (PII isolated to owner or super admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'user' || (isBootstrappedAdmin() && incoming().role == 'super_admin'));
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredDialect', 'interfaceLanguage', 'updatedAt']))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'preferredDialect', 'interfaceLanguage', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Trusted Admin & Reviewer markers
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminMarker(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(userId) && isAdmin() && isValidAdminMarker(incoming()) && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['role']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Conversations & nested messages
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(conversationId)
+        && isValidConversation(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(conversationId)
+        && isValidConversation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dialectId', 'provider', 'updatedAt']);
+      allow delete: if isValidId(conversationId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId) && isValidId(messageId) && isSignedIn()
+          && (get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid || isAdmin());
+        allow list: if isValidId(conversationId) && isSignedIn()
+          && (get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isVerified()
+          && isValidId(conversationId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+        allow delete: if isVerified() && isValidId(conversationId) && isValidId(messageId) && (existing().ownerId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Bookmarks
+    match /bookmarks/{bookmarkId} {
+      allow get: if isValidId(bookmarkId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(bookmarkId)
+        && isValidBookmark(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isVerified() && isValidId(bookmarkId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Progress (keyed by uid)
+    match /progress/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProgress(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProgress(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['completedLessonIds', 'completedStageIds', 'completedArabicIds', 'quizBestScore', 'quizAttemptsCount', 'updatedAt']);
+    }
+
+    // Quiz attempts
+    match /quizAttempts/{attemptId} {
+      allow get: if isValidId(attemptId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(attemptId)
+        && isValidQuizAttempt(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+    }
+
+    // Public dialects (admin-managed)
+    match /dialects/{dialectId} {
+      allow get: if isValidId(dialectId);
+      allow list: if true;
+      allow create: if isValidId(dialectId) && isAdmin() && isValidDialect(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(dialectId) && isAdmin() && isValidDialect(incoming()) && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'region', 'status', 'notes', 'updatedAt']);
+      allow delete: if isValidId(dialectId) && isAdmin();
+    }
+
+    // Dinka translation review queue (public sees approved only)
+    match /translations/{translationId} {
+      allow get: if isValidId(translationId) && (
+        existing().status == 'approved'
+        || (isSignedIn() && existing().ownerId == request.auth.uid)
+        || isReviewer()
+      );
+      allow list: if resource.data.status == 'approved'
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isReviewer();
+      allow create: if isVerified()
+        && isValidId(translationId)
+        && isValidTranslation(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (incoming().status == 'pending' || isReviewer());
+      allow update: if isVerified()
+        && isValidId(translationId)
+        && isValidTranslation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && (
+          (isReviewer() && incoming().diff(existing()).affectedKeys().hasOnly(['dinkaText', 'arabicRef', 'englishText', 'status', 'reviewerNote', 'updatedAt']))
+          || (existing().ownerId == request.auth.uid && existing().status == 'pending' && incoming().status == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['dinkaText', 'englishText', 'updatedAt']))
+        );
+      allow delete: if isValidId(translationId) && isAdmin();
+    }
+
+    // Admin-managed lessons & knowledge sources
+    match /lessons/{lessonId} {
+      allow get: if isValidId(lessonId);
+      allow list: if true;
+      allow create: if isValidId(lessonId) && isReviewer() && isValidLesson(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(lessonId) && isReviewer() && isValidLesson(incoming()) && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'arabicTitle', 'summary', 'reference', 'reviewStatus', 'updatedAt']);
+      allow delete: if isValidId(lessonId) && isAdmin();
+    }
+
+    // Feedback & scholarly questions
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin() || isReviewer());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin() || isReviewer());
+      allow create: if isVerified()
+        && isValidId(feedbackId)
+        && isValidFeedback(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+      allow update: if isVerified()
+        && isValidId(feedbackId)
+        && isValidFeedback(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (isAdmin() || isReviewer())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(feedbackId) && isAdmin();
+    }
+  }
+}

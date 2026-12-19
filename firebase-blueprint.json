@@ -1,0 +1,208 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile and preferences for an authenticated learner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "role": { "type": "string", "enum": ["user", "dinka_reviewer", "islamic_reviewer", "super_admin"] },
+        "preferredDialect": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "interfaceLanguage": { "type": "string", "enum": ["dinka", "en", "ar"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "preferredDialect", "interfaceLanguage", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A grounded Islamic AI chat thread owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "dialectId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "provider": { "type": "string", "enum": ["gemini", "openai"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "dialectId", "provider", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single message within a user's conversation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 12000 },
+        "provider": { "type": "string", "enum": ["gemini", "openai", "rag"] },
+        "dialectId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "citationCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "content", "provider", "dialectId", "citationCount", "createdAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved Quran verse, Hadith, Seerah chapter, or lesson bookmark.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemType": { "type": "string", "enum": ["quran", "hadith", "seerah", "lesson", "arabic"] },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "reference": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "itemType", "itemId", "title", "reference", "createdAt"]
+    },
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "Compact learning progress document for a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "completedLessonIds": { "type": "array", "description": "Up to 100 completed lesson IDs." },
+        "completedStageIds": { "type": "array", "description": "Up to 20 completed stage IDs." },
+        "completedArabicIds": { "type": "array", "description": "Up to 60 completed Arabic letters/vocab IDs." },
+        "quizBestScore": { "type": "number" },
+        "quizAttemptsCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "completedLessonIds", "completedStageIds", "completedArabicIds", "quizBestScore", "quizAttemptsCount", "updatedAt"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Record of a completed Islamic knowledge quiz attempt.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "level": { "type": "string", "enum": ["beginner", "intermediate", "advanced", "daily"] },
+        "score": { "type": "number" },
+        "total": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "level", "score", "total", "createdAt"]
+    },
+    "Dialect": {
+      "title": "Dialect",
+      "description": "Supported Dinka dialect managed by administrators.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "region": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "status": { "type": "string", "enum": ["active", "reviewing", "planned"] },
+        "notes": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "region", "status", "notes", "updatedAt"]
+    },
+    "TranslationRecord": {
+      "title": "TranslationRecord",
+      "description": "Dinka translation entry under native-speaker review before publication.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceType": { "type": "string", "enum": ["pillar", "iman", "tawheed", "quran", "hadith", "seerah", "arabic", "daily", "quiz"] },
+        "sourceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dialectCode": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-z0-9_\\-]+$" },
+        "arabicRef": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "englishText": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "dinkaText": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewerNote": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "sourceType", "sourceId", "dialectCode", "arabicRef", "englishText", "dinkaText", "status", "reviewerNote", "updatedAt"]
+    },
+    "LessonRecord": {
+      "title": "LessonRecord",
+      "description": "Administrator-managed Islamic education lesson or knowledge source.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["tawheed", "pillars", "iman", "quran", "hadith", "seerah", "arabic", "daily"] },
+        "arabicTitle": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "summary": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "reference": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "reviewStatus": { "type": "string", "enum": ["draft", "awaiting_dinka_review", "verified"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "arabicTitle", "summary", "reference", "reviewStatus", "updatedAt"]
+    },
+    "FeedbackItem": {
+      "title": "FeedbackItem",
+      "description": "User question or religious accuracy feedback for scholarly review.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topic": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "dialectCode": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["open", "reviewed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "topic", "message", "dialectCode", "status", "createdAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted marker document granting admin privileges to a verified UID.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["super_admin", "islamic_reviewer", "dinka_reviewer"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated to the owner or super admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted role markers for admin and content reviewer checks."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User-scoped AI Islamic chat conversations."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a user's conversation."
+    },
+    "/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User bookmarks for Quran verses, Hadith, Seerah, Arabic, and lessons."
+    },
+    "/progress/{userId}": {
+      "schema": { "$ref": "#/entities/UserProgress" },
+      "description": "Per-user learning progress tracking."
+    },
+    "/quizAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Per-user Islamic knowledge quiz attempts."
+    },
+    "/dialects/{dialectId}": {
+      "schema": { "$ref": "#/entities/Dialect" },
+      "description": "Publicly readable Dinka dialect configurations managed by admins."
+    },
+    "/translations/{translationId}": {
+      "schema": { "$ref": "#/entities/TranslationRecord" },
+      "description": "Dinka translation review queue; only approved records are public."
+    },
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonRecord" },
+      "description": "Additional Islamic lessons and RAG knowledge entries managed by admins."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackItem" },
+      "description": "User questions and religious accuracy feedback."
+    }
+  }
+}
